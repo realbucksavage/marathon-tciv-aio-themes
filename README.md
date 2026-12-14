@@ -82,6 +82,18 @@ Check `build/Preview30.png`, `build/Preview31.png` and `build/Preview32.png` bef
 
 The full build writes the themes, videos, previews, widget font, license and installer to `ArchiveSeries/`. Follow the [installation steps](#installation) using `ArchiveSeries/Install.cmd`.
 
+### Release bundles
+
+On your Windows build machine, enable the [pre-push hook](.githooks/pre-push) once per clone. Make sure FFprobe is on PATH alongside FFmpeg.
+
+```powershell
+git config --local core.hooksPath .githooks
+```
+
+Pushing a tag matching `v*` runs the tests and builds the tagged commit in a temporary directory with the display name `RUNNER`. If the build or verification fails, Git stops the push. Branch pushes and tag deletions skip the build.
+
+The ZIP stays local at `build/marathon-tciv-aio-themes.zip`. Attach it to the matching GitHub release. Your personalized `ArchiveSeries/` stays untouched.
+
 ## Testing
 
 With Node.js and npm installed, run the following from a fresh checkout.

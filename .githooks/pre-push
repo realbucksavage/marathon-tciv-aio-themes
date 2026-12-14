@@ -1,0 +1,37 @@
+#!/bin/sh
+set -eu
+
+release=
+while read -r local_ref oid remote_ref remote_oid; do
+    case "$remote_ref" in
+        refs/tags/v*) ;;
+        *) continue ;;
+    esac
+    [ "$local_ref" != "(delete)" ] || continue
+    commit=$(git rev-parse --verify "$oid^{commit}")
+    if [ -n "$release" ] && [ "$release" != "$commit" ]; then
+        echo "Push release tags for different commits separately." >&2
+        exit 1
+    fi
+    release=$commit
+done
+[ -n "$release" ] || exit 0
+
+# Build the tagged snapshot without disturbing a personalized local build.
+mkdir -p build
+work=$(mktemp -d build/release.XXXXXXXX)
+trap 'rm -rf -- "$work"' EXIT
+git archive --format=tar -o "$work/source.tar" "$release"
+tar -xf "$work/source.tar" -C "$work"
+(
+    cd "$work"
+    # Let Windows PowerShell resolve its own modules when Git runs under pwsh.
+    unset PSModulePath
+    export RUNNER_NAME=RUNNER
+    npm ci --ignore-scripts --cache ../npm-cache --prefer-offline --no-audit --no-fund
+    npm test
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File Build.ps1
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File ../../src/bundle.ps1 -Project .
+)
+mv -f "$work/build/marathon-tciv-aio-themes.zip" build/
+echo "Built build/marathon-tciv-aio-themes.zip for $release"
