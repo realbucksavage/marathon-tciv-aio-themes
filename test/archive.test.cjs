@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const { Resvg } = require("@resvg/resvg-js");
 const {
   slots,
+  mapSlots,
   layouts,
   runnerName,
   batches,
@@ -50,7 +51,7 @@ test("invalid CLI inputs fail before reading assets or writing output", () => {
     [-1, 1, slots.horizon],
     [119, 2, slots.horizon],
     [0, 0, slots.horizon],
-    [0, 1, 33],
+    [0, 1, 0],
     [0.5, 1, slots.overhead],
     [],
   ]) {
@@ -68,17 +69,44 @@ test("encoding limits preview frames even when full build files remain", () => {
     const [video, poster] = calls;
     assert.equal(video[video.indexOf("-frames:v") + 1], String(count));
     assert.equal(video[video.indexOf("-framerate") + 1], "24");
-    assert.equal(video.at(-1), "TC31.mp4");
+    assert.equal(video.at(-1), `TC${slots.overhead}.mp4`);
     assert.equal(poster[poster.indexOf("-i") + 1], video.at(-1));
-    assert.equal(poster.at(-1), "TC31.png");
+    assert.equal(poster.at(-1), `TC${slots.overhead}.png`);
   }
 });
 
+test("nonconsecutive slots follow their assigned theme", () => {
+  const mapping = mapSlots({ splitPanel: 33, overhead: 24, horizon: 37 });
+  assert.deepEqual(
+    [...mapping],
+    [
+      [37, "horizon"],
+      [24, "overhead"],
+      [33, "splitPanel"],
+    ],
+  );
+});
+
+test("slot assignments must be complete, unique and positive integers", () => {
+  for (const horizon of [
+    0,
+    -1,
+    1.5,
+    "2",
+    slots.overhead,
+    undefined,
+    2147483648,
+  ]) {
+    assert.throws(() => mapSlots({ ...slots, horizon }), /slot/);
+  }
+  assert.throws(() => mapSlots({ ...slots, unknown: 19 }), /slot/);
+  assert.throws(() => mapSlots({}), /slot/);
+});
+
 test("packager receives eight widgets per slot", () => {
-  assert.deepEqual(slots, { horizon: 30, overhead: 31, splitPanel: 32 });
   for (const [name, theme] of Object.entries(themes))
     assert.deepEqual(layouts[slots[name]], theme.widgets);
-  assert.deepEqual(Object.keys(layouts), ["30", "31", "32"]);
+  assert.equal(Object.keys(layouts).length, Object.keys(themes).length);
   for (const widgets of Object.values(layouts)) {
     assert.equal(widgets.length, 8);
     for (const [x, y, size] of widgets)

@@ -8,7 +8,7 @@
 
 Three animated themes for the 320 × 320 ANT ESPORTS 28R cooler display. Each shows live CPU and GPU temperatures, CPU and GPU usage, RAM usage, the date and the time.
 
-| Horizon · 30 | Overhead · 31 | Split Panel · 32 |
+| Horizon | Overhead | Split Panel |
 | :---: | :---: | :---: |
 | ![Horizon with a blue telemetry bar and curved horizon lines](docs/previews/horizon.gif) | ![Overhead with a wide ship view above three columns of readings](docs/previews/overhead.gif) | ![Split Panel with CPU and GPU readings flanking the ship](docs/previews/split-panel.gif) |
 
@@ -29,9 +29,15 @@ You’ll need the ANT ESPORTS 28R Windows app installed in its default location.
 1. If you have the packaged `marathon-tciv-aio-themes.zip`, extract the entire archive. If you downloaded the repository as source, [build the package first](#build-from-source).
 2. Exit ANT ESPORTS 28R from the system tray.
 3. Run `Install.cmd` in the extracted folder and approve the Windows administrator prompt.
-4. Restart ANT ESPORTS 28R and select **30**, **31** or **32**.
+4. Restart ANT ESPORTS 28R and select one of the slots printed by the installer.
 
-The installer moves recognized earlier project files from slots 22–32 into a timestamped `CryoBackup-*` folder under the ANT application directory. If it finds an unfamiliar theme or video in slots 30–32, it stops before changing any files.
+The installer moves recognized earlier project files listed in the release history into a timestamped `CryoBackup-*` folder under the ANT application directory. If it finds an unfamiliar theme or video in a selected slot, it stops before changing any files.
+
+### Choosing slots
+
+Edit [slots.json](slots.json) before building to assign Horizon, Overhead and Split Panel to three different positive slot numbers supported by your ANT app. The slots can be in any order and do not need to be consecutive. Avoid slots used by other themes.
+
+Slot numbers are embedded in the theme files. Rebuild after changing the mapping. Editing the release manifest or renaming files alone will not relocate a theme.
 
 ## Typography
 
@@ -72,7 +78,7 @@ $env:RUNNER_NAME = 'RUNNER'
 .\Build.ps1 -Preview
 ```
 
-Check `build/Preview30.png`, `build/Preview31.png` and `build/Preview32.png` before rendering the full loops. Preview mode leaves the existing installer package untouched.
+Check the three `build/Preview<slot>.png` files before rendering the full loops. Preview mode leaves the existing installer package untouched.
 
 **Your runner name is visible in every video and preview.** Replace `RUNNER` with your own name using characters supported by the Latin font subsets. If you omit the variable, the renderer reads the single Steam profile in the default Windows Steam folder. Set it explicitly if you have multiple profiles, don’t use Steam or plan to share your build.
 

@@ -8,7 +8,8 @@ try{$bf.Deserialize($s)}finally{$s.Dispose()}
 }
 
 $ErrorActionPreference='Stop'
-foreach($n in 30,31,32){
+$layouts=Get-Content archive.json -Raw | ConvertFrom-Json
+foreach($n in $layouts.PSObject.Properties.Name){
 $s=[IO.File]::OpenRead("$pwd\$n.turtheme")
 try{$o=$bf.Deserialize($s)}finally{$s.Dispose()}
 $items=@($o.GraphList | Where-Object TypeName -eq Data)

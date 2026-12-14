@@ -1,80 +1,169 @@
-$ErrorActionPreference='Stop'
-$root='C:\Program Files (x86)\ANTESPORTS 28R\ANTESPORTS 28R\ANTESPORTS 28R'
-if(!(Test-Path "$root\ANTESPORTS 28R.exe")){throw 'Expected ANT ESPORTS 28R installation missing.'}
-if(Get-Process -Name 'ANTESPORTS 28R' -ErrorAction SilentlyContinue){throw 'Exit ANT ESPORTS 28R from the system tray first.'}
-$manifest=Get-Content -LiteralPath "$PSScriptRoot\versions.json" -Raw | ConvertFrom-Json
-$incoming=[ordered]@{}
-$old=[ordered]@{}
-foreach($dir in @($root,"$root\theme","$root\theme\320320","$root\video","$root\video\320320","$root\fonts")){
- $entry=Get-Item -LiteralPath $dir -Force
- if(!$entry.PSIsContainer -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw "Unexpected folder $dir"}
+$ErrorActionPreference = 'Stop'
+
+$root = 'C:\Program Files (x86)\ANTESPORTS 28R\ANTESPORTS 28R\ANTESPORTS 28R'
+$themeDir = Join-Path $root 'theme\320320'
+$videoDir = Join-Path $root 'video\320320'
+$fontDir = Join-Path $root 'fonts'
+$fontHash = 'B568AD69535E45E30AE44A09778FCE20498B51E7F8BE8D44515A22088BEB6657'
+
+function Test-FileHash {
+    param([string]$Path, [string[]]$Hashes)
+
+    $file = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    if (-not $file -or $file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        return $false
+    }
+
+    return $Hashes -contains (Get-FileHash -LiteralPath $Path).Hash
 }
-foreach($n in 22..32){
- $video=if($n -eq 22){'TauCeti.mp4'}else{"TC$n.mp4"}
- $pair=[ordered]@{"$n.turtheme"="$root\theme\320320\$n.turtheme";$video="$root\video\320320\$video"}
- $recognized=$true
- foreach($name in $pair.Keys){
-  $dest=$pair[$name]
-  if($n -ge 30){
-   $src="$PSScriptRoot\$name"
-   if((Get-FileHash -LiteralPath $src).Hash -ne $manifest.current.$name){throw "Missing or damaged $name. Extract the full package."}
-   $incoming[$dest]=$src
-  }
-  if(Test-Path -LiteralPath $dest){
-   $item=Get-Item -LiteralPath $dest -Force
-   if($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or ($manifest.known.$name -notcontains (Get-FileHash -LiteralPath $dest).Hash)){$recognized=$false}
-  }
- }
- if(!$recognized){
-  if($n -ge 30){throw "Unrecognized theme or video in slot $n. Nothing changed."}
-  Write-Host "Leaving modified or unrelated slot $n alone."
-  continue
- }
- foreach($dest in $pair.Values){if(Test-Path -LiteralPath $dest){$old[$dest]=[IO.Path]::GetFileName($dest)}}
+
+function Get-ThemeSlots {
+    param($Mapping)
+
+    $slots = foreach ($key in 'horizon', 'overhead', 'splitPanel') {
+        $number = $Mapping.$key
+        if ($number -isnot [int] -and $number -isnot [long]) {
+            throw "Missing or invalid slot for $key in versions.json."
+        }
+        if ($number -lt 1 -or $number -gt [int]::MaxValue) {
+            throw "Invalid slot number for $key in versions.json."
+        }
+        [int]$number
+    }
+
+    if (@($Mapping.PSObject.Properties.Name).Count -ne $slots.Count) {
+        throw 'Unexpected theme in versions.json.'
+    }
+    if (@($slots | Sort-Object -Unique).Count -ne $slots.Count) {
+        throw 'Each theme needs a different slot in versions.json.'
+    }
+    return $slots
 }
-$fontTarget="$root\fonts\ChakraPetch.ttf"
-$source="$PSScriptRoot\ChakraPetch.ttf"
-$expectedFont='B568AD69535E45E30AE44A09778FCE20498B51E7F8BE8D44515A22088BEB6657'
-if(!(Test-Path -LiteralPath "$PSScriptRoot\ChakraPetch-OFL.txt" -PathType Leaf)){
- throw 'Missing Chakra Petch license. Extract the full package.'
+
+function Install-Files {
+    param($Files, $Previous, [string]$BackupDir)
+
+    $saved = @{}
+    $created = @()
+    try {
+        if ($Previous.Count) {
+            New-Item -ItemType Directory -Path $BackupDir | Out-Null
+            Write-Host "Backing up previous themes to $BackupDir"
+            foreach ($path in $Previous) {
+                $backup = Join-Path $BackupDir ([IO.Path]::GetFileName($path))
+                [IO.File]::Move($path, $backup)
+                $saved[$path] = $backup
+            }
+        }
+
+        foreach ($path in $Files.Keys) {
+            $source = $Files[$path]
+            # Refuse to overwrite a file that appeared after the checks.
+            [IO.File]::Copy($source, $path, $false)
+            $created += $path
+            if (-not (Test-FileHash $path (Get-FileHash -LiteralPath $source).Hash)) {
+                throw "Copy verification failed for $path"
+            }
+        }
+    } catch {
+        $failure = $_
+        foreach ($path in $created) {
+            try {
+                [IO.File]::Delete($path)
+            } catch {
+                Write-Warning "Could not remove $path during rollback."
+            }
+        }
+        foreach ($path in $saved.Keys) {
+            try {
+                [IO.File]::Move($saved[$path], $path)
+            } catch {
+                Write-Warning "Restore $path manually from $BackupDir."
+            }
+        }
+        throw $failure
+    }
 }
-if((Get-FileHash -LiteralPath $source).Hash -ne $expectedFont){
- throw 'Missing or damaged ChakraPetch.ttf. Extract the full package.'
+
+if (-not (Test-Path -LiteralPath "$root\ANTESPORTS 28R.exe" -PathType Leaf)) {
+    throw "ANT ESPORTS 28R was not found in $root."
 }
-if(Test-Path -LiteralPath $fontTarget){
- $font=Get-Item -LiteralPath $fontTarget -Force
- if($font.PSIsContainer -or ($font.Attributes -band [IO.FileAttributes]::ReparsePoint) -or (Get-FileHash -LiteralPath $fontTarget).Hash -ne $expectedFont){
-  throw 'A different ChakraPetch.ttf already exists. Nothing changed.'
- }
-}else{
- $incoming[$fontTarget]=$source
+if (Get-Process -Name 'ANTESPORTS 28R' -ErrorAction SilentlyContinue) {
+    throw 'Exit ANT ESPORTS 28R from the system tray first.'
 }
-$backup=Join-Path $root ('CryoBackup-'+(Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
-$moved=@{}
-$created=@()
-try{
- if($old.Count){
-  New-Item -ItemType Directory -Path $backup -ErrorAction Stop | Out-Null
-  Write-Host "Backing up previous project files in $backup"
-  foreach($dest in $old.Keys){
-   $saved=Join-Path $backup $old[$dest]
-   [IO.File]::Move($dest,$saved)
-   $moved[$dest]=$saved
-  }
- }
- foreach($dest in $incoming.Keys){
-  [IO.File]::Copy($incoming[$dest],$dest,$false)
-  $created+=$dest
-  if((Get-FileHash -LiteralPath $dest).Hash -ne (Get-FileHash -LiteralPath $incoming[$dest]).Hash){throw "Copy verification failed for $dest"}
- }
-}catch{
- $problem=$_
- foreach($dest in $created){
-  try{[IO.File]::Delete($dest)}catch{Write-Warning $_}
- }
- foreach($dest in $moved.Keys){
-  try{[IO.File]::Move($moved[$dest],$dest)}catch{Write-Warning "Restore $dest manually from $backup"}
- }
- throw $problem
+
+foreach ($path in $root, "$root\theme", $themeDir, "$root\video", $videoDir, $fontDir) {
+    $folder = Get-Item -LiteralPath $path -Force
+    if (-not $folder.PSIsContainer -or ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw "Unexpected installation folder: $path"
+    }
 }
-Write-Host 'Installed. Restart ANT ESPORTS 28R and select 30, 31 or 32.'
+
+$manifest = Get-Content -LiteralPath "$PSScriptRoot\versions.json" -Raw | ConvertFrom-Json
+$slots = Get-ThemeSlots $manifest.slots
+$files = [ordered]@{}
+$previous = @()
+
+$font = Join-Path $PSScriptRoot 'ChakraPetch.ttf'
+$installedFont = Join-Path $fontDir 'ChakraPetch.ttf'
+if (-not (Test-Path -LiteralPath "$PSScriptRoot\ChakraPetch-OFL.txt" -PathType Leaf)) {
+    throw 'Missing Chakra Petch license. Extract the full package.'
+}
+if (-not (Test-FileHash $font $fontHash)) {
+    throw 'Missing or damaged ChakraPetch.ttf. Extract the full package.'
+}
+if (-not (Test-Path -LiteralPath $installedFont)) {
+    $files[$installedFont] = $font
+} elseif (-not (Test-FileHash $installedFont $fontHash)) {
+    throw 'A different ChakraPetch.ttf already exists. Nothing changed.'
+}
+
+# Older releases may occupy slots outside the current selection.
+$legacySlots = foreach ($name in $manifest.known.PSObject.Properties.Name) {
+    if ($name -match '^([1-9][0-9]*)\.turtheme$') {
+        [int]$Matches[1]
+    }
+}
+
+:checkSlot foreach ($slot in (($slots + $legacySlots) | Sort-Object -Unique)) {
+    $selected = $slots -contains $slot
+    $video = "TC$slot.mp4"
+    if ($slot -eq 22 -and -not $selected -and -not $manifest.known.$video) {
+        $video = 'TauCeti.mp4'
+    }
+
+    # Keep the theme and its video together if either belongs to someone else.
+    $pair = @("$themeDir\$slot.turtheme", "$videoDir\$video")
+    $existing = @()
+    foreach ($path in $pair) {
+        $name = [IO.Path]::GetFileName($path)
+        if ($selected) {
+            $source = Join-Path $PSScriptRoot $name
+            if (-not (Test-FileHash $source $manifest.current.$name)) {
+                throw "Missing or damaged $name. Extract the full package."
+            }
+            $files[$path] = $source
+        }
+
+        if (-not (Test-Path -LiteralPath $path)) { continue }
+        if (Test-FileHash $path $manifest.known.$name) {
+            $existing += $path
+            continue
+        }
+
+        if ($selected) {
+            throw "Unrecognized theme or video in slot $slot. Nothing changed."
+        }
+        Write-Host "Leaving unrelated slot $slot alone."
+        continue checkSlot
+    }
+    $previous += $existing
+}
+
+$backupDir = Join-Path $root (Get-Date -Format "'CryoBackup-'yyyyMMdd-HHmmss-fff")
+Install-Files $files $previous $backupDir
+
+Write-Host 'Installed. Restart ANT ESPORTS 28R.'
+foreach ($entry in $manifest.slots.PSObject.Properties) {
+    Write-Host "$($entry.Name) -> slot $($entry.Value)"
+}

@@ -12,8 +12,9 @@ $fonts=New-Object Drawing.Text.PrivateFontCollection
 $fonts.AddFontFile("$pwd\ChakraPetch.ttf")
 $family=$fonts.Families[0]
 if($family.Name -ne "Chakra Petch"){throw "Wrong font"}
-foreach($n in 30,31,32){
-$layout=(Get-Content archive.json -Raw | ConvertFrom-Json)."$n"
+$layouts=Get-Content archive.json -Raw | ConvertFrom-Json
+foreach($n in $layouts.PSObject.Properties.Name){
+$layout=$layouts.$n
 $o=ReadFactoryTheme 1
 $d=ReadFactoryTheme 18
 $r=ReadFactoryTheme 5

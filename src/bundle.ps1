@@ -10,7 +10,10 @@ $files = @(
     'ChakraPetch.ttf', 'ChakraPetch-OFL.txt'
 )
 
-foreach ($slot in 30..32) {
+$slots = @($manifest.slots.PSObject.Properties.Value)
+if (!$manifest.slots -or $slots.Count -ne 3) { throw 'Missing slot mapping. Rebuild the release.' }
+foreach ($slot in $slots) {
+    if ("$slot" -notmatch '^[1-9][0-9]*$') { throw 'Invalid slot in versions.json' }
     $video = "TC$slot.mp4"
     foreach ($file in "$slot.turtheme", $video) {
         $hash = (Get-FileHash -LiteralPath "$release\$file").Hash

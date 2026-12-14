@@ -4,11 +4,31 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { themes, createRenderer, frameCount } = require("./frame.cjs");
 
-// Only the ANT files and worker arguments use numeric slot IDs.
-const slots = { horizon: 30, overhead: 31, splitPanel: 32 };
-const themeBySlot = new Map(
-  Object.entries(slots).map(([name, slot]) => [slot, name]),
-);
+/**
+ * Resolve the configured slots in display order before writing any frames.
+ * @param {Record<string, number>} config Theme keys from slots.json.
+ * @returns {Map<number, string>} ANT slot to renderer key.
+ */
+function mapSlots(config) {
+  const names = Object.keys(themes);
+  if (!config || Object.keys(config).length !== names.length) {
+    throw new Error("Expected one slot per theme in slots.json");
+  }
+  const result = new Map();
+  for (const name of names) {
+    const slot = config[name];
+    if (!Number.isInteger(slot) || slot < 1 || slot > 2147483647) {
+      throw new Error(`Invalid slot for ${name} in slots.json`);
+    }
+    if (result.has(slot))
+      throw new Error(`Duplicate slot ${slot} in slots.json`);
+    result.set(slot, name);
+  }
+  return result;
+}
+
+const slots = require("../slots.json");
+const themeBySlot = mapSlots(slots);
 const layouts = Object.fromEntries(
   Array.from(themeBySlot, ([slot, name]) => [slot, themes[name].widgets]),
 );
@@ -133,4 +153,12 @@ function main([mode = "full", ...args]) {
 }
 
 if (require.main === module) main(process.argv.slice(2));
-module.exports = { slots, layouts, runnerName, batches, encode, main };
+module.exports = {
+  mapSlots,
+  slots,
+  layouts,
+  runnerName,
+  batches,
+  encode,
+  main,
+};

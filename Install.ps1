@@ -1,4 +1,8 @@
-$ErrorActionPreference='Stop'
-$installer=Join-Path $PSScriptRoot 'ArchiveSeries\Install.ps1'
-if(!(Test-Path -LiteralPath $installer -PathType Leaf)){throw 'Missing ArchiveSeries installer. Run Build.ps1 first.'}
+$ErrorActionPreference = 'Stop'
+
+$installer = Join-Path $PSScriptRoot 'ArchiveSeries\Install.ps1'
+if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) {
+    throw 'Run Build.ps1 first to create the installer.'
+}
+
 & $installer
