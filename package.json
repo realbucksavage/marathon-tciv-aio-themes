@@ -1,0 +1,14 @@
+{
+  "dependencies": {
+    "@fontsource/bodoni-moda": "5.3.1",
+    "@fontsource/chakra-petch": "5.3.1",
+    "@fontsource/unbounded": "5.3.1",
+    "@resvg/resvg-js": "^2.6.2",
+    "fontkit": "^2.0.4",
+    "wawoff2": "^2.0.1"
+  },
+  "scripts": {
+    "test": "node --test test/archive.test.cjs"
+  },
+  "name": "marathon-tciv-aio-themes"
+}
